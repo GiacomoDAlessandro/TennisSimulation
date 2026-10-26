@@ -163,8 +163,12 @@ def get_player_matches(
 
         return build
 
-    rows_p1 = _paginate_select(build_for_column("player1"))
-    rows_p2 = _paginate_select(build_for_column("player2"))
+    # These independent indexed lookups share the existing global query limit.
+    # The route runs in FastAPI's worker thread, outside SHARED_EXECUTOR.
+    future_p1 = SHARED_EXECUTOR.submit(_paginate_select, build_for_column("player1"))
+    future_p2 = SHARED_EXECUTOR.submit(_paginate_select, build_for_column("player2"))
+    rows_p1 = future_p1.result()
+    rows_p2 = future_p2.result()
 
     by_id = {}
     for row in rows_p1 + rows_p2:

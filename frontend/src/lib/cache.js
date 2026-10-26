@@ -14,7 +14,12 @@ function safeParse(raw) {
  */
 export function readCache(key, ttlMs = DEFAULT_TTL_MS) {
     if (typeof window === "undefined") return null;
-    const raw = window.localStorage.getItem(key);
+    let raw;
+    try {
+        raw = window.localStorage.getItem(key);
+    } catch {
+        return null;
+    }
     if (!raw) return null;
     const parsed = safeParse(raw);
     if (!parsed || typeof parsed !== "object" || !("savedAt" in parsed)) {

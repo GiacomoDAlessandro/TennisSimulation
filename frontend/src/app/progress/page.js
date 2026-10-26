@@ -4,6 +4,8 @@ import {useEffect, useMemo, useState} from "react";
 import Header from "../components/header";
 import {API_BASE} from "../../lib/api";
 import {chunkIds, fetchServesChunk} from "../lib/fetchBulkServes";
+import {loadPlayerMatches} from "../lib/playerMatches";
+import {filterPlayers} from "../lib/playerSearch";
 import {
     METRIC_OPTIONS,
     MIN_TREND_MATCHES,
@@ -136,11 +138,11 @@ export default function ProgressPage() {
             .finally(() => setPlayersLoading(false));
     }, []);
 
-    const playerOptions = useMemo(() => {
-        const q = query.trim().toLowerCase();
-        if (!q) return players;
-        return players.filter((name) => String(name).toLowerCase().startsWith(q));
-    }, [players, query]);
+    const playerOptions = useMemo(() => filterPlayers(players, query), [players, query]);
+
+    useEffect(() => {
+        if (player) loadPlayerMatches(player).catch(() => {});
+    }, [player]);
 
     async function loadProgress() {
         if (!player) return;
@@ -148,17 +150,10 @@ export default function ProgressPage() {
         setError(null);
         try {
             const surfaceParam = surface && surface !== "All" ? surface : null;
-            const matchQs = surfaceParam
-                ? `?surface=${encodeURIComponent(surfaceParam)}`
-                : "";
-            const matchRes = await fetch(
-                `${API_BASE}/getPlayerMatches/${encodeURIComponent(player)}${matchQs}`
-            );
-            if (!matchRes.ok) {
-                throw new Error(`Failed to load matches (${matchRes.status})`);
-            }
-            const matchData = await matchRes.json();
-            const matches = Array.isArray(matchData?.matches) ? matchData.matches : [];
+            const allMatches = await loadPlayerMatches(player);
+            const matches = surfaceParam
+                ? allMatches.filter((match) => String(match.surface).toLowerCase() === surfaceParam.toLowerCase())
+                : allMatches;
             const ids = matches.map((m) => m.match_id).filter((id) => id != null);
             if (!ids.length) {
                 setPoints([]);

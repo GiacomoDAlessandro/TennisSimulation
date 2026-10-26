@@ -10,6 +10,7 @@ const ENDING_LABELS = [
   ["aces", "Aces"],
   ["unreturnables", "Unreturnables"],
   ["doubleFaults", "Double faults"],
+  ["other", "Other / uncharted"],
 ];
 
 function CountBar({label, count, total}) {
@@ -46,6 +47,20 @@ export default function MatchAnalytics({snapshot}) {
         <p className="rounded-lg bg-zinc-50 p-3 text-xs leading-relaxed text-zinc-500">Finish the first point to start building match stats.</p>
       ) : (
         <div className="space-y-4">
+          <section className="rounded-xl border border-indigo-100 bg-indigo-50/70 p-3" aria-label="Match takeaway">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-xs font-semibold text-indigo-950">Why the match is leaning this way</h4>
+              <span className="shrink-0 rounded-full bg-white/80 px-2 py-0.5 text-[9px] font-medium text-indigo-700">
+                {analytics.insight.isEarlyRead ? "Early read" : "Through this point"}
+              </span>
+            </div>
+            <p className="mt-1.5 text-xs font-medium text-zinc-800">{analytics.insight.headline}</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-zinc-600">{analytics.insight.explanation}</p>
+            <p className="mt-2 text-[10px] tabular-nums text-zinc-500">
+              Charted point score: {analytics.insight.pointScore} · {analytics.insight.sampleSize} points
+            </p>
+          </section>
+
           {analytics.players.map((player, index) => {
             const topShots = Object.entries(player.shotTypes).sort((a, b) => b[1] - a[1]).slice(0, 3);
             const rallyDirectionTotal = Object.values(player.shotDirections).reduce((sum, count) => sum + count, 0);
@@ -67,6 +82,16 @@ export default function MatchAnalytics({snapshot}) {
                 <h5 className="mb-1 mt-3 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">Points won by</h5>
                 <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[10px] text-zinc-600">
                   {ENDING_LABELS.map(([key, label]) => <div key={key} className="flex justify-between gap-1"><span>{label}</span><b className="tabular-nums text-zinc-800">{player.pointEndings[key]}</b></div>)}
+                </div>
+
+                <h5 className="mb-1 mt-3 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">Serve / return</h5>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[10px] text-zinc-600">
+                  <div className="flex justify-between gap-1"><span>1st serve in</span><b className="tabular-nums text-zinc-800">{player.serveStats.firstInPlay}</b></div>
+                  <div className="flex justify-between gap-1"><span>2nd serve in</span><b className="tabular-nums text-zinc-800">{player.serveStats.secondInPlay}</b></div>
+                  <div className="flex justify-between gap-1"><span>Serve faults</span><b className="tabular-nums text-zinc-800">{player.serveStats.firstFaults + player.serveStats.secondFaults}</b></div>
+                  <div className="flex justify-between gap-1"><span>Aces / unreturnable</span><b className="tabular-nums text-zinc-800">{player.serveStats.aces + player.serveStats.unreturnables}</b></div>
+                  <div className="flex justify-between gap-1"><span>Returns in play</span><b className="tabular-nums text-zinc-800">{player.returnStats.inPlay}</b></div>
+                  <div className="flex justify-between gap-1"><span>Return errors</span><b className="tabular-nums text-zinc-800">{player.returnStats.forcedErrors + player.returnStats.unforcedErrors}</b></div>
                 </div>
               </section>
             );
@@ -93,4 +118,3 @@ export default function MatchAnalytics({snapshot}) {
     </aside>
   );
 }
-

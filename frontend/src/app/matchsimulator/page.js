@@ -8,11 +8,11 @@ import OnePlayerBox from "../components/onePlayerBox";
 import TwoPlayerBox from "../components/TwoPlayerBox";
 import { API_BASE } from "../../lib/api";
 import { flattenServesFromPoints } from "../lib/serveStats";
+import {loadPlayerMatches} from "../lib/playerMatches";
+import {usePlayerMatches} from "./hooks/usePlayerMatches";
 import {
     PLAYERS_CACHE_KEY,
     PLAYERS_TTL_MS,
-    MATCHES_TTL_MS,
-    matchesCacheKey,
     readCache,
     writeCache,
 } from "../../lib/cache";
@@ -120,6 +120,7 @@ function MatchMultiSelect({
     placeholder = "Select matches",
     emptyText = "No matches found on this surface",
     className = "w-full min-w-0",
+    disabled = false,
 }) {
     const [open, setOpen] = useState(false);
     const rootRef = useRef(null);
@@ -157,8 +158,9 @@ function MatchMultiSelect({
         <div ref={rootRef} className={`relative ${className}`.trim()}>
             <button
                 type="button"
+                disabled={disabled}
                 onClick={() => setOpen((prev) => !prev)}
-                className="flex h-9 w-full items-center justify-between gap-2 rounded-md border border-zinc-200 bg-white px-3 text-left text-sm text-zinc-900 shadow-xs transition-colors hover:bg-zinc-50"
+                className="flex h-9 w-full items-center justify-between gap-2 rounded-md border border-zinc-200 bg-white px-3 text-left text-sm text-zinc-900 shadow-xs transition-colors hover:bg-zinc-50 disabled:cursor-wait disabled:opacity-60"
                 aria-haspopup="listbox"
                 aria-expanded={open}
             >
@@ -297,6 +299,9 @@ function PlayerPanel({
     name,
     surface,
     matchOptions,
+    matchesLoading,
+    matchesError,
+    onRetryMatches,
     selectedMatchIds,
     onMatchIdsChange,
     filtersNode,
@@ -321,10 +326,6 @@ function PlayerPanel({
     const useBulkPoints = selectedMatchIds.length > 1;
     const singleSelectedMatchId =
         selectedMatchIds.length === 1 ? selectedMatchIds[0] : "";
-
-    useEffect(() => {
-        onReplayOpenChange(false);
-    }, [singleSelectedMatchId, onReplayOpenChange]);
 
     useEffect(() => {
         if (!name || selectedMatchIds.length <= 1) {
@@ -386,9 +387,17 @@ function PlayerPanel({
                 items={matchOptions}
                 selectedIds={selectedMatchIds}
                 onChange={onMatchIdsChange}
-                placeholder="Select matches"
+                placeholder={matchesLoading && !matchOptions.length ? "Loading matches…" : "Select matches"}
                 emptyText="No matches found on this surface"
+                disabled={matchesLoading && !matchOptions.length}
             />
+            {matchesLoading ? <p role="status" className="text-center text-xs text-zinc-500">{matchOptions.length ? `Updating matches for ${name}…` : `Loading matches for ${name}…`}</p> : null}
+            {matchesError ? (
+                <div className="text-center text-xs text-red-600">
+                    <p role="alert">{matchesError}</p>
+                    <button type="button" onClick={onRetryMatches} className="mt-1 min-h-9 rounded-md border border-zinc-200 px-3 font-medium text-zinc-800 hover:bg-zinc-100">Retry</button>
+                </div>
+            ) : null}
             {singleSelectedMatchId && (
                 <div className="inline-flex self-center rounded-lg border border-zinc-200 bg-zinc-100 p-0.5" role="group" aria-label="Court view">
                     <button type="button" onClick={() => onReplayOpenChange(false)} aria-pressed={!replayOpen} className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${!replayOpen ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-800"}`}>Serve map</button>
@@ -418,7 +427,13 @@ function PlayerPanel({
         </div>
     );
     const normalCourt = !hasSelection ? (
-        <p className="py-8 text-center text-sm text-zinc-500">Select a match to view serves.</p>
+        <p className="py-8 text-center text-sm text-zinc-500">{matchesLoading && !matchOptions.length
+            ? "Your matches will appear here when they finish loading."
+            : matchesError && !matchOptions.length
+                ? "Retry loading matches to continue."
+                : !matchOptions.length
+                    ? "No charted matches found on this surface. Try another surface."
+                    : "Select a match for point-by-point replay."}</p>
     ) : showCourtSkeleton ? (
         <div className="animate-pulse rounded-xl bg-zinc-200/80" style={{width: skeletonW, height: skeletonH}} aria-hidden/>
     ) : (
@@ -437,22 +452,19 @@ function PlayerPanel({
     );
 
     return (
-        <div className="w-full">
+        <div className="flex w-full flex-col gap-3">
+            {controlsNode}
             {replayOpen && singleSelectedMatchId ? (
                 <PointReplay key={singleSelectedMatchId} matchId={singleSelectedMatchId} surface={surface} onReplayProgress={onReplayProgress}>
                     {({court, summary}) => (
-                        <div className="flex w-full flex-col gap-3">
-                            {controlsNode}
-                            <div className="flex w-full flex-col items-center gap-4 xl:flex-row xl:items-start xl:justify-center">
-                                {courtCard(court)}
-                                {summary}
-                            </div>
+                        <div className="flex w-full flex-col items-center gap-4 xl:flex-row xl:items-start xl:justify-center">
+                            {courtCard(court)}
+                            {summary}
                         </div>
                     )}
                 </PointReplay>
             ) : (
                 <div className="flex w-full flex-col gap-3">
-                    {controlsNode}
                     {courtCard(normalCourt)}
                     {hasSelection && !showFiltersAboveCourt ? <div className="w-full">{filtersNode}</div> : null}
                 </div>
@@ -477,8 +489,6 @@ export default function MatchSimulatorPage() {
     const [selectedSurfaceTwo, setSelectedSurfaceTwo] = useState(null);
     const [selectedNameOne, setSelectedNameOne] = useState("");
     const [selectedNameTwo, setSelectedNameTwo] = useState("");
-    const [selectedMatchOne, setSelectedMatchOne] = useState([]);
-    const [selectedMatchTwo, setSelectedMatchTwo] = useState([]);
     const [selectedMatchIdsOne, setSelectedMatchIdsOne] = useState([]);
     const [selectedMatchIdsTwo, setSelectedMatchIdsTwo] = useState([]);
     const [selectedPointType, setSelectedPointType] = useState("serve");
@@ -492,55 +502,25 @@ export default function MatchSimulatorPage() {
     const [replayAnalyticsTwo, setReplayAnalyticsTwo] = useState(null);
     const updateReplayAnalyticsOne = useCallback((snapshot) => setReplayAnalyticsOne(snapshot), []);
     const updateReplayAnalyticsTwo = useCallback((snapshot) => setReplayAnalyticsTwo(snapshot), []);
+    const matchesOne = usePlayerMatches(selectedNameOne, selectedSurfaceOne, tennisCourt);
+    const matchesTwo = usePlayerMatches(selectedNameTwo, selectedSurfaceTwo, tennisCourt && twoPlayers);
 
-    async function fetchPlayerMatches(playerName, surface, matchNum) {
-        if (!playerName) return;
-
-        const cacheKey = matchesCacheKey(playerName, surface);
-        const cached = readCache(cacheKey, MATCHES_TTL_MS);
-        if (cached?.data && Array.isArray(cached.data)) {
-            if (matchNum === "One") {
-                setSelectedMatchOne(cached.data);
-            } else if (matchNum === "Two") {
-                setSelectedMatchTwo(cached.data);
-            }
-            if (cached.fresh) {
-                return;
-            }
-        }
-
-        const encName = encodeURIComponent(playerName);
-        const qs =
-            surface != null && surface !== ""
-                ? `?surface=${encodeURIComponent(surface)}`
-                : "";
-
-        try {
-            const res = await fetch(
-                `${API_BASE}/getPlayerMatches/${encName}${qs}`
-            );
-            if (!res.ok) {
-                throw new Error(`getPlayerMatches failed (${res.status})`);
-            }
-            const data = await res.json();
-            const matches = Array.isArray(data?.matches) ? data.matches : [];
-            writeCache(cacheKey, matches);
-            if (matchNum === "One") {
-                setSelectedMatchOne(matches);
-            } else if (matchNum === "Two") {
-                setSelectedMatchTwo(matches);
-            }
-        } catch (err) {
-            console.error("Failed to load player matches:", err);
-            if (!cached?.data) {
-                if (matchNum === "One") {
-                    setSelectedMatchOne([]);
-                } else if (matchNum === "Two") {
-                    setSelectedMatchTwo([]);
-                }
-            }
-        }
-    }
+    const changePlayerOne = (name) => {
+        setPlayerOne(name);
+        if (name) loadPlayerMatches(name).catch(() => {});
+    };
+    const changePlayerTwo = (name) => {
+        setPlayerTwo(name);
+        if (name) loadPlayerMatches(name).catch(() => {});
+    };
+    const changeMatchIdsOne = useCallback((ids) => {
+        setSelectedMatchIdsOne(ids);
+        setReplayOpenOne(ids.length === 1);
+    }, []);
+    const changeMatchIdsTwo = useCallback((ids) => {
+        setSelectedMatchIdsTwo(ids);
+        setReplayOpenTwo(ids.length === 1);
+    }, []);
 
     useEffect(() => {
         // Drop old "jump back to last viewed match" restore on refresh.
@@ -593,21 +573,13 @@ export default function MatchSimulatorPage() {
         };
     }, [tennisCourt]);
 
-    useEffect(() => {
-        setSelectedMatchIdsOne([]);
-    }, [selectedMatchOne]);
-
-    useEffect(() => {
-        setSelectedMatchIdsTwo([]);
-    }, [selectedMatchTwo]);
-
     const matchOptionsOne = useMemo(
-        () => buildMatchOptions(selectedMatchOne, selectedNameOne),
-        [selectedMatchOne, selectedNameOne]
+        () => buildMatchOptions(matchesOne.matches, selectedNameOne),
+        [matchesOne.matches, selectedNameOne]
     );
     const matchOptionsTwo = useMemo(
-        () => buildMatchOptions(selectedMatchTwo, selectedNameTwo),
-        [selectedMatchTwo, selectedNameTwo]
+        () => buildMatchOptions(matchesTwo.matches, selectedNameTwo),
+        [matchesTwo.matches, selectedNameTwo]
     );
 
     const selectedPointTypeOption =
@@ -647,8 +619,8 @@ export default function MatchSimulatorPage() {
         setSelectedSurfaceTwo(null);
         setSelectedNameOne("");
         setSelectedNameTwo("");
-        setSelectedMatchOne([]);
-        setSelectedMatchTwo([]);
+        setReplayOpenOne(false);
+        setReplayOpenTwo(false);
         setSelectedMatchIdsOne([]);
         setSelectedMatchIdsTwo([]);
         resetFilters();
@@ -756,8 +728,8 @@ export default function MatchSimulatorPage() {
                             players={players}
                             playerOne={playerOne}
                             playerTwo={playerTwo}
-                            setPlayerTwo={setPlayerTwo}
-                            setPlayerOne={setPlayerOne}
+                            setPlayerTwo={changePlayerTwo}
+                            setPlayerOne={changePlayerOne}
                             queryTwo={queryTwo}
                             setQueryTwo={setQueryTwo}
                             queryOne={queryOne}
@@ -769,10 +741,10 @@ export default function MatchSimulatorPage() {
                                 setSelectedNameTwo(playerTwo);
                                 setSelectedSurfaceOne(surfaceOne);
                                 setSelectedSurfaceTwo(surfaceTwo);
-                                fetchPlayerMatches(playerOne, surfaceOne, "One");
-                                fetchPlayerMatches(playerTwo, surfaceTwo, "Two");
                                 setSelectedMatchIdsOne([]);
                                 setSelectedMatchIdsTwo([]);
+                                setReplayOpenOne(false);
+                                setReplayOpenTwo(false);
                                 resetFilters();
                                 setTennisCourt(true);
                             }}
@@ -790,8 +762,11 @@ export default function MatchSimulatorPage() {
                                 name={selectedNameOne}
                                 surface={selectedSurfaceOne}
                                 matchOptions={matchOptionsOne}
+                                matchesLoading={matchesOne.loading}
+                                matchesError={matchesOne.error}
+                                onRetryMatches={matchesOne.retry}
                                 selectedMatchIds={selectedMatchIdsOne}
-                                onMatchIdsChange={setSelectedMatchIdsOne}
+                                onMatchIdsChange={changeMatchIdsOne}
                                 filtersNode={null}
                                 pointTypeFilter={selectedPointType}
                                 serveOutcomeFilter={selectedServeOutcome}
@@ -806,8 +781,11 @@ export default function MatchSimulatorPage() {
                                 name={selectedNameTwo}
                                 surface={selectedSurfaceTwo}
                                 matchOptions={matchOptionsTwo}
+                                matchesLoading={matchesTwo.loading}
+                                matchesError={matchesTwo.error}
+                                onRetryMatches={matchesTwo.retry}
                                 selectedMatchIds={selectedMatchIdsTwo}
-                                onMatchIdsChange={setSelectedMatchIdsTwo}
+                                onMatchIdsChange={changeMatchIdsTwo}
                                 filtersNode={null}
                                 pointTypeFilter={selectedPointType}
                                 serveOutcomeFilter={selectedServeOutcome}
@@ -825,7 +803,7 @@ export default function MatchSimulatorPage() {
                         <OnePlayerBox
                             players={players}
                             playerOne={playerOne}
-                            setPlayerOne={setPlayerOne}
+                            setPlayerOne={changePlayerOne}
                             queryOne={queryOne}
                             setQueryOne={setQueryOne}
                             surfaces={surfaces}
@@ -833,8 +811,8 @@ export default function MatchSimulatorPage() {
                             onView={(surface) => {
                                 setSelectedNameOne(playerOne);
                                 setSelectedSurfaceOne(surface);
-                                fetchPlayerMatches(playerOne, surface, "One");
                                 setSelectedMatchIdsOne([]);
+                                setReplayOpenOne(false);
                                 resetFilters();
                                 setTennisCourt(true);
                             }}
@@ -846,8 +824,11 @@ export default function MatchSimulatorPage() {
                                 name={selectedNameOne}
                                 surface={selectedSurfaceOne}
                                 matchOptions={matchOptionsOne}
+                                matchesLoading={matchesOne.loading}
+                                matchesError={matchesOne.error}
+                                onRetryMatches={matchesOne.retry}
                                 selectedMatchIds={selectedMatchIdsOne}
-                                onMatchIdsChange={setSelectedMatchIdsOne}
+                                onMatchIdsChange={changeMatchIdsOne}
                                 filtersNode={sharedFiltersNode}
                                 showFiltersAboveCourt
                                 pointTypeFilter={selectedPointType}

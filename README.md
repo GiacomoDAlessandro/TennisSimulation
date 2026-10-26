@@ -12,6 +12,8 @@ Point strings come from Jeff Sackmann’s [Tennis Abstract Match Charting Projec
 - **Point replay**: for one selected match, step through points on a court diagram and review each point’s score, serve, rally, and result.
 - **Progress** (`/progress`): pick a player and load a timeline of match-level serve rates, optional trend line, and optional period comparison.
 
+Match metadata starts loading when you select a player and is reused across surfaces and repeat searches for one hour. The match picker shows loading and retry states; background updates preserve your selected match and replay position. Selecting one match opens point replay first. Select multiple matches for an aggregate serve map, or use the **Serve map** toggle for a single match.
+
 ## Stack
 
 | Layer | Tech |
@@ -84,6 +86,15 @@ You need tables that match the upserts in `loadData.py` (`matches`, `points`, `p
 - Host the API (e.g. Render) with `workers=1` if you rely on the process-local cache in [`backend/main.py`](backend/main.py).
 - Career-wide serve fetches should send **chunks of `match_ids`**; a single `/getPlayerServesBulk/{name}` for a deep career often exceeds host timeouts (~30s) and can surface in the browser as a CORS failure even when CORS is `allow_origins=["*"]`.
 - Bulk point rows must include `game_number` or the progress timeline will drop every match (holds/breaks cannot be grouped).
+
+## Tests
+
+```bash
+node --test frontend/src/app/lib/*.test.js
+./.venv/bin/python -m unittest discover -s backend -p 'test_*.py'
+```
+
+Run browser regressions separately with `npm --prefix frontend run test:search`. They use installed Google Chrome, start a local frontend on port 3100, and mock API responses, including slow and failed requests.
 
 ## License / data
 
