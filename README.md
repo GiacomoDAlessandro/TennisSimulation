@@ -14,6 +14,8 @@ Point strings come from Jeff Sackmann’s [Tennis Abstract Match Charting Projec
 
 Match metadata starts loading when you select a player and is reused across surfaces and repeat searches for one hour. The match picker shows loading and retry states; background updates preserve your selected match and replay position. Selecting one match opens point replay first. Select multiple matches for an aggregate serve map, or use the **Serve map** toggle for a single match.
 
+Opening any page sends a lightweight background request to wake the API. A sleeping backend still needs time to start; this request lets startup begin on the homepage before a player is selected.
+
 ## Stack
 
 | Layer | Tech |

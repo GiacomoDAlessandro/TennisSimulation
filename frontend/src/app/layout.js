@@ -1,6 +1,7 @@
 import { Geist, Geist_Mono } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import Footer from "./components/Footer";
+import BackendWarmup from "./components/BackendWarmup";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -25,6 +26,7 @@ export default function RootLayout({ children }) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col pb-10 font-sans text-zinc-900 antialiased">
+        <BackendWarmup />
         {children}
         <Footer />
         <Analytics />
