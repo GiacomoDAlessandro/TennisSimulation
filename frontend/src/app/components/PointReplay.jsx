@@ -3,7 +3,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import TennisCourt from "./TennisCourt";
 import {API_BASE} from "../../lib/api";
-import {formatPointScore, getReplayFrame} from "../lib/pointReplay";
+import {formatPointScore, getReplayFrame, sideAtStart} from "../lib/pointReplay";
 import {STAGE_H, STAGE_W} from "../lib/courtConstants";
 
 export default function PointReplay({matchId, surface = "hard", children, onReplayProgress}) {
@@ -106,6 +106,7 @@ export default function PointReplay({matchId, surface = "hard", children, onRepl
   if (!point) return null;
 
   const server = Number(point.server) === 1 ? players[0] : players[1];
+  const {nearSlot} = sideAtStart(point);
   const winner = Number(point.winner) === 1 ? players[0] : Number(point.winner) === 2 ? players[1] : "Unknown";
   const revealed = replayFrame.shots.slice(0, visibleCount);
   const eventsVisible = visibleCount >= replayFrame.shots.length;
@@ -120,7 +121,15 @@ export default function PointReplay({matchId, surface = "hard", children, onRepl
 
   const court = (
     <div className="flex shrink-0 flex-col items-center">
-      <TennisCourt surface={surface} courtScale={0.58} replayShots={replayFrame.shots} replayVisibleCount={visibleCount}/>
+      <div className="relative">
+        <TennisCourt surface={surface} courtScale={0.58} replayShots={replayFrame.shots} replayVisibleCount={visibleCount}/>
+        <p className="pointer-events-none absolute inset-x-2 top-1 text-center text-[10px] text-white" aria-label={`Far court: ${players[2 - nearSlot]}`}>
+          <span className="rounded bg-black/50 px-2 py-0.5">{players[2 - nearSlot]}</span>
+        </p>
+        <p className="pointer-events-none absolute inset-x-2 bottom-1 text-center text-[10px] text-white" aria-label={`Near court: ${players[nearSlot - 1]}`}>
+          <span className="rounded bg-black/50 px-2 py-0.5">{players[nearSlot - 1]}</span>
+        </p>
+      </div>
       <p className="mt-1 max-w-sm text-center text-[10px] text-zinc-500">Shot locations are estimates from charting codes.</p>
     </div>
   );
@@ -129,7 +138,6 @@ export default function PointReplay({matchId, surface = "hard", children, onRepl
         <div className="flex items-start justify-between gap-2">
           <div>
             <h4 className="text-sm font-semibold text-white">Point {pointIndex + 1}<span className="font-normal text-zinc-400"> / {points.length}</span></h4>
-            <p className="mt-1 text-[11px] text-zinc-300">{formatPointScore(point)}</p>
           </div>
           <div className="flex items-center gap-1">
             <button type="button" aria-label="Previous shot" title="Previous shot" onClick={goToPreviousShot} disabled={visibleCount === 0 && pointIndex === 0} className="h-8 w-8 rounded-lg text-sm text-zinc-300 hover:bg-zinc-700 disabled:opacity-30">‹</button>
@@ -137,6 +145,8 @@ export default function PointReplay({matchId, surface = "hard", children, onRepl
             <button type="button" aria-label="Next shot" title="Next shot" onClick={advance} className="h-8 w-8 rounded-lg text-sm text-zinc-300 hover:bg-zinc-700">›</button>
           </div>
         </div>
+        <p className="mt-2 text-[10px] text-zinc-400">Score order: {players[0]} / {players[1]}</p>
+        <p className="mt-1 text-[11px] text-zinc-300">{formatPointScore(point)}</p>
         <p className="mt-2 text-[11px] text-zinc-300">Server: {server}<br/>Point winner: {winner}</p>
         <div className="my-3 h-px bg-zinc-700"/>
         <h5 className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Point summary</h5>

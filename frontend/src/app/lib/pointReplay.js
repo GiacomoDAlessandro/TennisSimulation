@@ -188,7 +188,7 @@ function stableJitter(point, index, axis, range) {
   return (normalized - 0.5) * range;
 }
 
-function sideAtStart(point) {
+export function sideAtStart(point) {
   const totalGames = Number(point?.game1 ?? 0) + Number(point?.game2 ?? 0);
   // The chart gives match slots, not the camera's starting end. Use player 1
   // near initially, then approximate the end changes from completed games.
