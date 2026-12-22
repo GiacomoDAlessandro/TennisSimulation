@@ -1,0 +1,18 @@
+{
+  "job": {
+    "title": "Tennis Visualizer backend keep-alive",
+    "url": null,
+    "enabled": true,
+    "requestMethod": 0,
+    "saveResponses": true,
+    "schedule": {
+      "timezone": "America/Chicago",
+      "expiresAt": 0,
+      "minutes": [0, 10, 20, 30, 40, 50],
+      "hours": [-1],
+      "mdays": [-1],
+      "months": [-1],
+      "wdays": [-1]
+    }
+  }
+}
